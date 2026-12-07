@@ -136,7 +136,7 @@ export function openWardrobeCatalog(adapters) {
     let catalog = { chars: [], keys: [], outfits: [] };
 
     const onKey = (event) => {
-        if (event.key !== 'Escape' || document.getElementById('wcat-detail-overlay')) return;
+        if (event.key !== 'Escape' || document.getElementById('wcat-detail-overlay') || document.getElementById('wcat-l-overlay')) return;
         event.stopImmediatePropagation();
         close();
     };

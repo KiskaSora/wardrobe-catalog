@@ -2,6 +2,7 @@ import { catalogUrls, parseLooks } from './catalog.js';
 import { loadCatalogJson } from './catalogUi.js';
 import { extBlocksInstalled, listTargetBlocks, pickTarget, sendLook, removeLook, toggleLook, hasLook, isLookDisabled, renderTemplate, DEFAULT_TEMPLATE } from './extblocks.js';
 
+let closeLooksWindow = null;
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /**
@@ -12,7 +13,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 export function openLooks(adapters) {
     const { url, getBlockRef, getBlockName, onBlock, getTemplate, onTemplate, copy } = adapters;
     const { site, data: dataUrl } = catalogUrls(url);
-    document.getElementById('wcat-l-overlay')?.remove();
+    closeLooksWindow?.();
 
     const overlay = document.createElement('div');
     overlay.id = 'wcat-l-overlay';
@@ -47,6 +48,7 @@ export function openLooks(adapters) {
     const bodyEl = overlay.querySelector('.wcat-l-body');
     const blockSel = overlay.querySelector('.wcat-l-block');
     let looks = [];
+    let loadEpoch = 0;
     const search = overlay.querySelector('.wcat-l-search');
     const statusFilter = overlay.querySelector('.wcat-l-filter');
     search.addEventListener('input', () => render());
@@ -59,7 +61,8 @@ export function openLooks(adapters) {
     const tpl = () => tplEl.value;
 
     const onKey = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
-    function close() { document.removeEventListener('keydown', onKey, true); overlay.remove(); }
+    function close() { document.removeEventListener('keydown', onKey, true); overlay.remove(); loadEpoch++; if (closeLooksWindow === close) closeLooksWindow = null; }
+    closeLooksWindow = close;
     document.addEventListener('keydown', onKey, true);
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
     for (const t of ['click', 'mousedown', 'pointerdown', 'pointerup']) modal.addEventListener(t, e => e.stopPropagation());
@@ -146,14 +149,16 @@ export function openLooks(adapters) {
     }
 
     async function load(force = false) {
+        const epoch = ++loadEpoch;
         bodyEl.innerHTML = '<div class="wcat-s-loading">Загрузка внешностей…</div>';
         try {
-            looks = parseLooks(await loadCatalogJson(dataUrl, force));
-            if (!overlay.isConnected) return;
+            const data = await loadCatalogJson(dataUrl, force);
+            if (!overlay.isConnected || epoch !== loadEpoch) return;
+            looks = parseLooks(data);
             fillBlocks();
             render();
         } catch (e) {
-            if (overlay.isConnected) bodyEl.innerHTML = `<p class="hint" style="padding:16px;">Не удалось загрузить (${esc(dataUrl)}): ${esc(e.message || e)}</p>`;
+            if (overlay.isConnected && epoch === loadEpoch) bodyEl.innerHTML = `<p class="hint" style="padding:16px;">Не удалось загрузить (${esc(dataUrl)}): ${esc(e.message || e)}</p>`;
         }
     }
 
