@@ -26,6 +26,7 @@ export function openLooks(adapters) {
                 <div class="wcat-s-refresh menu_button wcat-l-close" title="Закрыть"><i class="fa-solid fa-xmark"></i></div>
             </div>
             <div class="wcat-l-targetrow"><span>Context Builder блока:</span><select class="text_pole wcat-l-block"></select></div>
+            <div class="wcat-l-searchrow"><input type="search" class="text_pole wcat-l-search" placeholder="Найти внешность…" aria-label="Поиск внешностей"><select class="text_pole wcat-l-filter" aria-label="Статус внешности"><option value="">Все</option><option value="in">В блоке</option><option value="off">Выключены</option><option value="new">Не добавлены</option></select></div>
             <details class="wcat-l-tpl">
                 <summary><i class="fa-solid fa-pen-to-square"></i> Шаблон записи</summary>
                 <textarea class="text_pole wcat-l-tpl-text" rows="5"></textarea>
@@ -46,6 +47,10 @@ export function openLooks(adapters) {
     const bodyEl = overlay.querySelector('.wcat-l-body');
     const blockSel = overlay.querySelector('.wcat-l-block');
     let looks = [];
+    const search = overlay.querySelector('.wcat-l-search');
+    const statusFilter = overlay.querySelector('.wcat-l-filter');
+    search.addEventListener('input', () => render());
+    statusFilter.addEventListener('change', () => render());
     const tplEl = overlay.querySelector('.wcat-l-tpl-text');
     tplEl.value = getTemplate() || DEFAULT_TEMPLATE;
     tplEl.addEventListener('input', () => { onTemplate(tplEl.value); });
@@ -102,7 +107,15 @@ export function openLooks(adapters) {
             bodyEl.innerHTML = '<div class="wcat-s-loading">На сайте пока нет внешностей (раздел «Внешности»)</div>';
             return;
         }
-        bodyEl.innerHTML = `<div class="wcat-l-list">${looks.map(card).join('')}</div>`;
+        const q = search.value.toLocaleLowerCase().trim();
+        const t = target();
+        const visible = looks.filter(l => {
+            if (q && ![l.name, l.desc].join(' ').toLocaleLowerCase().includes(q)) return false;
+            const inBlock = !!(t && hasLook(t.block, l));
+            const off = inBlock && isLookDisabled(t.block, l);
+            return !statusFilter.value || (statusFilter.value === 'in' && inBlock) || (statusFilter.value === 'off' && off) || (statusFilter.value === 'new' && !inBlock);
+        });
+        bodyEl.innerHTML = visible.length ? `<div class="wcat-l-list">${visible.map(card).join('')}</div>` : '<div class="wcat-s-loading">Ничего не нашлось</div>';
         for (const el of bodyEl.querySelectorAll('.wcat-l-card')) {
             const look = looks.find(x => x.id === el.dataset.id);
             if (!look) continue;

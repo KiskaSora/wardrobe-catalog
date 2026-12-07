@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {
     catalogUrls, catalogCategoryKey, catalogTypeSuggestion, catalogResolveType,
-    catalogOutfitName, parseCatalogData, filterCatalog,
+    catalogOutfitName, parseCatalogData, filterCatalog, outfitText,
 } from '../src/catalog.js';
 
 assert.deepEqual(catalogUrls(''), { site: '', data: '' });
@@ -54,3 +54,19 @@ assert.equal(filterCatalog(parsed.outfits, { favOnly: true }).length, 1);
 assert.equal(filterCatalog(parsed.outfits, { charId: 'ch1', key: 'Canon' }).length, 0);
 
 console.log('wardrobe-catalog: PASS');
+
+const modern = parseCatalogData({items:[{id:'a',img:'a.png',desc:'Main color: Jade.\nDress: Green blouse.',naiPrompt:'1.3::jade blouse::, silver cuffs',tags:['Для Годжо']},{id:'b',img:'b.png',desc:'Old description'},{id:'c',img:'c.png',naiPrompt:'gold jacket'},{id:'d',img:'d.png'}]},'https://site.io/');
+const [a,b,c,d]=modern.outfits;
+assert.equal(a.desc,'Main color: Jade.\nDress: Green blouse.');
+assert.equal(a.naiPrompt,'1.3::jade blouse::, silver cuffs');
+assert.deepEqual(a.tags,['Для Годжо']);
+assert.deepEqual(outfitText(a),{text:a.naiPrompt,fallback:false});
+assert.deepEqual(outfitText(a,'desc'),{text:a.desc,fallback:false});
+assert.deepEqual(outfitText(b),{text:b.desc,fallback:true});
+assert.deepEqual(outfitText(c,'desc'),{text:c.naiPrompt,fallback:true});
+assert.equal(outfitText(d).text,'');
+assert.deepEqual(filterCatalog(modern.outfits,{query:'годжо silver'}).map(x=>x.id),['a']);
+assert.deepEqual(filterCatalog(modern.outfits,{promptStatus:'ready'}).map(x=>x.id),['a','c']);
+assert.deepEqual(filterCatalog(modern.outfits,{promptStatus:'missing'}).map(x=>x.id),['b','d']);
+assert.deepEqual(filterCatalog(modern.outfits,{hideAdded:true,added:new Set(['a','c'])}).map(x=>x.id),['b','d']);
+console.log('NovelAI catalog: PASS');

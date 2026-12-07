@@ -8,7 +8,8 @@
 import { openWardrobeCatalog, fetchCatalogImageBlob } from './src/catalogUi.js';
 import { openLooks } from './src/looksUi.js';
 import { DEFAULT_TEMPLATE } from './src/extblocks.js';
-import { addToWardrobe, addedFromWardrobe, wardrobeInstalled } from './src/target.js';
+import { addToWardrobe, addedFromWardrobe, wardrobeInstalled, findImportedOutfit, updateImportedOutfit } from './src/target.js';
+import { outfitText } from './src/catalog.js';
 
 const KEY = 'wardrobe_catalog';
 
@@ -16,6 +17,7 @@ const defaults = () => ({
     catalogs: [],
     index: 0,
     target: 'bot',
+    promptMode: 'nai',
     taken: {},
     looksUrl: '',
     ebBlockName: 'nai_imagen',
@@ -35,6 +37,7 @@ function getSettings(keepEmpty = false) {
     s.catalogs = s.catalogs.filter(c => c && typeof c.url === 'string' && (keepEmpty || c.url.trim()));
     if (!Number.isInteger(s.index) || s.index < 0 || s.index >= s.catalogs.length) s.index = 0;
     if (!['bot', 'user', 'download'].includes(s.target)) s.target = 'bot';
+    if (!['nai', 'desc'].includes(s.promptMode)) s.promptMode = 'nai';
     if (!s.taken || typeof s.taken !== 'object') s.taken = {};
     if (typeof s.looksUrl !== 'string') s.looksUrl = '';
     if (typeof s.ebBlockName !== 'string' || !s.ebBlockName.trim()) s.ebBlockName = 'nai_imagen';
@@ -86,51 +89,103 @@ function markTaken(dataUrl, id) {
     if (!list.includes(id)) { list.push(id); save(); }
 }
 
-async function takeOutfit(outfit, c) {
+async function takeOutfit(outfit, c, mode = getSettings().promptMode) {
     const s = getSettings();
+    const destination = s.target;
+    const selected = outfitText(outfit, mode);
     if (s.target === 'download' || (!wardrobeInstalled() && s.target !== 'download')) {
+        const copied = selected.text ? await copyText(selected.text) : false;
         await downloadImage(outfit);
-        const copied = outfit.desc ? await copyText(outfit.desc) : false;
         markTaken(c.dataUrl, outfit.id);
-        toastr.success(copied ? 'Картинка скачана, описание скопировано' : 'Картинка скачана', 'Каталог образов', { timeOut: 2500 });
+        toastr.success(copied ? 'Картинка скачана, текст скопирован' : 'Картинка скачана', 'Каталог образов', { timeOut: 2500 });
         return;
     }
     const blob = await fetchCatalogImageBlob(outfit.img);
-    const res = await addToWardrobe(s.target, outfit, blob, c);
-    markTaken(c.dataUrl, outfit.id);
-    toastr.success(`«${outfit.name}» добавлен в гардероб (${s.target === 'user' ? 'юзер' : 'бот'}, общий)`, 'Каталог образов', { timeOut: 2500 });
+    const res = await addToWardrobe(destination, outfit, blob, c, mode);
+    if (selected.fallback) toastr.info('Выбранного формата нет — использован доступный текст.', 'Каталог образов');
+    toastr.success(`«${outfit.name}» добавлен в гардероб (${destination === 'user' ? 'юзер' : 'бот'}, общий)`, 'Каталог образов', { timeOut: 2500 });
     if (res.warn) toastr.info(res.warn, 'Каталог образов', { timeOut: 5000 });
 }
 
-function showDetail(outfit, c) {
-    document.getElementById('wcat-detail-overlay')?.remove();
+let closeDetail = null;
+function showDetail(outfit, c, onChange = () => {}) {
+    closeDetail?.();
     const ov = document.createElement('div');
     ov.id = 'wcat-detail-overlay';
     ov.className = 'wcat-detail-overlay';
+    let mode = getSettings().promptMode;
+    if (outfitText(outfit, mode).fallback) mode = outfit.naiPrompt ? 'nai' : 'desc';
     ov.innerHTML = `
-        <div class="wcat-detail">
-            <img src="${esc(outfit.img)}" alt="">
-            <div class="wcat-detail-text"><b>${esc(outfit.name)}</b>${outfit.charName ? ` · ${esc(outfit.charName)}` : ''}${outfit.catName ? `\n${esc(outfit.catName)}` : ''}${outfit.desc ? `\n\n${esc(outfit.desc)}` : ''}</div>
+        <div class="wcat-detail" role="dialog" aria-modal="true" aria-label="Образ">
+            <div class="wcat-detail-head"><div><b>${esc(outfit.name)}</b><small>${esc([outfit.charName, outfit.catName].filter(Boolean).join(' · '))}</small></div>
+            <button type="button" class="menu_button" data-a="close" aria-label="Закрыть"><i class="fa-solid fa-xmark"></i></button></div>
+            <div class="wcat-detail-main">
+                <img src="${esc(outfit.img)}" alt="">
+                <div class="wcat-detail-panel">
+                    <div class="wcat-detail-tabs"><button type="button" class="menu_button" data-mode="desc">Описание</button><button type="button" class="menu_button" data-mode="nai">NovelAI</button></div>
+                    <div class="wcat-detail-text" data-text></div>
+                    ${outfit.tags?.length ? '<div class="wcat-detail-tags">' + outfit.tags.map(t => '<span>' + esc(t) + '</span>').join('') + '</div>' : ''}
+                    <button type="button" class="menu_button" data-a="copy"><i class="fa-solid fa-copy"></i> Копировать</button>
+                </div>
+            </div>
             <div class="wcat-detail-actions">
-                <button type="button" class="menu_button" data-a="take"><i class="fa-solid fa-download"></i> Взять</button>
-                <button type="button" class="menu_button" data-a="copy"><i class="fa-solid fa-copy"></i> Описание</button>
-                <button type="button" class="menu_button" data-a="close"><i class="fa-solid fa-xmark"></i> Закрыть</button>
+                <small data-status></small>
+                <button type="button" class="menu_button" data-a="take"><i class="fa-solid fa-plus"></i> Взять</button>
+                <button type="button" class="menu_button" data-a="update" hidden><i class="fa-solid fa-rotate"></i> Обновить текст</button>
             </div>
         </div>`;
-    const close = () => { document.removeEventListener('keydown', onKey, true); ov.remove(); };
-    const onKey = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
+    const q = sel => ov.querySelector(sel);
+    const close = () => { document.removeEventListener('keydown', onKey, true); ov.remove(); if (closeDetail === close) closeDetail = null; };
+    const onKey = e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
+    closeDetail = close;
     document.addEventListener('keydown', onKey, true);
-    ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
     for (const t of ['click', 'mousedown', 'pointerdown', 'pointerup']) ov.addEventListener(t, e => e.stopPropagation());
-    ov.querySelector('[data-a="close"]').addEventListener('click', close);
-    ov.querySelector('[data-a="copy"]').addEventListener('click', async () => {
-        const ok = await copyText(outfit.desc || '');
-        ok ? toastr.success('Описание скопировано', 'Каталог образов', { timeOut: 1800 }) : toastr.error('Не удалось скопировать', 'Каталог образов');
+    q('[data-a="close"]').addEventListener('click', close);
+    let busy = false;
+    function refresh() {
+        const s = getSettings();
+        const raw = mode === 'nai' ? outfit.naiPrompt : outfit.desc;
+        const selected = outfitText(outfit, mode);
+        const existing = s.target !== 'download' && findImportedOutfit(s.target, outfit, c);
+        ov.querySelectorAll('[data-mode]').forEach(b => {
+            b.classList.toggle('active', b.dataset.mode === mode);
+            b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+        });
+        q('[data-text]').textContent = raw || (mode === 'nai' ? 'NovelAI Prompt пока не заполнен.' : 'Художественного описания пока нет.');
+        q('[data-a="copy"]').disabled = !raw;
+        q('[data-a="copy"]').innerHTML = '<i class="fa-solid fa-copy"></i> ' + (mode === 'nai' ? 'Копировать NovelAI' : 'Копировать описание');
+        q('[data-status]').textContent = (s.target === 'download' || !wardrobeInstalled() ? 'Скачать' : s.target === 'user' ? 'Гардероб юзера' : 'Гардероб бота') + ' · ' + (selected.text ? (selected.fallback ? 'Запасной формат' : mode === 'nai' ? 'NovelAI' : 'Описание') : 'Без текста');
+        q('[data-a="take"]').innerHTML = '<i class="fa-solid fa-plus"></i> ' + (existing ? 'Добавить копию' : 'Взять');
+        q('[data-a="take"]').disabled = busy;
+        q('[data-a="update"]').hidden = !existing;
+        q('[data-a="update"]').disabled = busy || !raw;
+    }
+    ov.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { mode = b.dataset.mode; refresh(); }));
+    q('[data-a="copy"]').addEventListener('click', async () => {
+        const raw = mode === 'nai' ? outfit.naiPrompt : outfit.desc;
+        if (!raw) return;
+        const ok = await copyText(raw);
+        ok ? toastr.success('Скопировано', 'Каталог образов') : toastr.error('Не удалось скопировать', 'Каталог образов');
     });
-    ov.querySelector('[data-a="take"]').addEventListener('click', async () => {
-        try { await takeOutfit(outfit, c); } catch (e) { toastr.error('Не удалось: ' + String(e.message || e), 'Каталог образов'); }
+    q('[data-a="take"]').addEventListener('click', async () => {
+        if (busy) return;
+        busy = true; refresh();
+        try { await takeOutfit(outfit, c, mode); onChange(); }
+        catch (e) { toastr.error('Не удалось: ' + String(e.message || e), 'Каталог образов'); }
+        finally { busy = false; refresh(); }
+    });
+    q('[data-a="update"]').addEventListener('click', () => {
+        if (busy) return;
+        try {
+            if (updateImportedOutfit(getSettings().target, outfit, c, mode)) {
+                toastr.success('Текст обновлён. При необходимости перевыбери активный наряд.', 'Каталог образов');
+                onChange(); refresh();
+            }
+        } catch (e) { toastr.error('Не удалось обновить: ' + String(e.message || e), 'Каталог образов'); }
     });
     document.body.appendChild(ov);
+    refresh();
 }
 
 // ── Открытие каталога ──
@@ -143,11 +198,19 @@ export function openCatalog({ side } = {}) {
         catalogs: s.catalogs,
         index: s.index,
         onIndex: (i) => { s.index = i; save(); },
-        addedIds: (dataUrl) => new Set([...(s.taken[dataUrl] || []), ...addedFromWardrobe(dataUrl)]),
+        addedIds: dataUrl => s.target === 'download' || !wardrobeInstalled()
+            ? new Set(s.taken[dataUrl] || []) : addedFromWardrobe(dataUrl, s.target),
+        promptMode: () => s.promptMode,
+        onPromptMode: v => { s.promptMode = v; save(); },
+        copyPrompt: async outfit => {
+            if (!outfit.naiPrompt) return;
+            const ok = await copyText(outfit.naiPrompt);
+            ok ? toastr.success('NovelAI Prompt скопирован', 'Каталог образов') : toastr.error('Не удалось скопировать', 'Каталог образов');
+        },
         target: () => s.target,
         onTarget: (v) => { s.target = v; save(); },
         quickAdd: (outfit, c) => takeOutfit(outfit, c),
-        pick: (outfit, c) => showDetail(outfit, c),
+        pick: (outfit, c, onChange) => showDetail(outfit, c, onChange),
         openLooks: () => openLooksWindow(),
     });
 }
@@ -156,9 +219,10 @@ export function openCatalog({ side } = {}) {
 
 export function openLooksWindow() {
     const s = getSettings();
-    if (!s.looksUrl.trim()) { toastr.info('Укажи ссылку на сайт с внешностями в Расширения → «Каталог образов»', 'Каталог образов'); return; }
+    const looksUrl = s.looksUrl.trim() || s.catalogs[s.index]?.url;
+    if (!looksUrl) { toastr.info('Укажи ссылку на сайт с внешностями или добавь каталог', 'Каталог образов'); return; }
     openLooks({
-        url: s.looksUrl,
+        url: looksUrl,
         getBlockRef: () => s.ebBlockRef,
         getBlockName: () => s.ebBlockName,
         onBlock: (ref) => { s.ebBlockRef = ref || ''; save(); },
@@ -191,7 +255,10 @@ function renderSettings(root) {
                 <option value="download">Только скачать картинку и скопировать описание</option>
             </select>
         </label>
-        <small>Адрес сайта или прямая ссылка на wardrobe.json.</small>
+        <label class="wcat-target-row">Текст при быстром добавлении:
+            <select class="text_pole wcat-prompt-set"><option value="nai">NovelAI Prompt (если есть)</option><option value="desc">Художественное описание</option></select>
+        </label>
+        <small>Адрес сайта или прямая ссылка на wardrobe.json. Если выбранного текста нет, берётся доступный формат.</small>
         <hr>
         <b><i class="fa-solid fa-face-smile"></i> Внешности персонажей</b>
         <label class="wcat-target-row">Ссылка на сайт с внешностями:
@@ -217,6 +284,9 @@ function renderSettings(root) {
     const tsel = root.querySelector('.wcat-target-set');
     tsel.value = s.target;
     tsel.addEventListener('change', e => { s.target = e.target.value; save(); });
+    const ps = root.querySelector('.wcat-prompt-set');
+    ps.value = s.promptMode;
+    ps.addEventListener('change', e => { s.promptMode = e.target.value; save(); });
     const lu = root.querySelector('.wcat-looks-url');
     lu.value = s.looksUrl;
     lu.addEventListener('input', e => { s.looksUrl = e.target.value.trim(); save(); });

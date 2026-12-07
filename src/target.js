@@ -4,7 +4,7 @@
  * Таверны (imagePath), а не в base64 внутри настроек — так Таверна не тяжелеет.
  */
 
-import { catalogResolveType } from './catalog.js';
+import { catalogResolveType, outfitText } from './catalog.js';
 
 const SW = 'silly_wardrobe';
 const FALLBACK_TYPE = 'other';
@@ -25,11 +25,12 @@ function listKey(side) { return side === 'user' ? 'sharedUserWardrobe' : 'shared
 function useKey(side) { return side === 'user' ? 'useSharedUserWardrobe' : 'useSharedBotWardrobe'; }
 
 /** Id образов каталога, которые уже лежат в гардеробе (для галочек). */
-export function addedFromWardrobe(dataUrl) {
+export function addedFromWardrobe(dataUrl, targetSide = '') {
     const s = sw();
     const out = new Set();
     if (!s) return out;
     for (const side of ['bot', 'user']) {
+        if (targetSide && targetSide !== side) continue;
         for (const o of (Array.isArray(s[listKey(side)]) ? s[listKey(side)] : [])) {
             if (o?.catalogSrc === dataUrl && o.catalogId) out.add(String(o.catalogId));
         }
@@ -89,7 +90,23 @@ async function uploadToTavern(base64, label) {
 /**
  * @returns {Promise<{ok:true, warn?:string}>}
  */
-export async function addToWardrobe(side, outfit, blob, c) {
+export function findImportedOutfit(side, outfit, c) {
+    const list = sw()?.[listKey(side)];
+    return Array.isArray(list) ? list.find(o => o?.catalogSrc === c.dataUrl && String(o.catalogId) === String(outfit.id)) : null;
+}
+
+export function updateImportedOutfit(side, outfit, c, mode = 'nai') {
+    const existing = findImportedOutfit(side, outfit, c);
+    const selected = outfitText(outfit, mode);
+    if (!existing || !selected.text) return false;
+    existing.description = selected.text;
+    existing.catalogDescription = outfit.desc || '';
+    existing.catalogNaiPrompt = outfit.naiPrompt || '';
+    ctx().saveSettingsDebounced();
+    return true;
+}
+
+export async function addToWardrobe(side, outfit, blob, c, mode = 'nai') {
     const s = sw();
     if (!s) throw new Error('Оригинальный гардероб не найден (нет настроек silly_wardrobe). Открой его один раз.');
     const key = listKey(side);
@@ -102,7 +119,9 @@ export async function addToWardrobe(side, outfit, blob, c) {
         id: uid(),
         name: outfit.name,
         type: ensureType(outfit.key),
-        description: outfit.desc || '',
+        description: outfitText(outfit, mode).text,
+        catalogDescription: outfit.desc || '',
+        catalogNaiPrompt: outfit.naiPrompt || '',
         addedAt: Date.now(),
         imagePath,
         catalogId: outfit.id,

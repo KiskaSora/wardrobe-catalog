@@ -111,18 +111,22 @@ export function parseCatalogData(data, siteUrl) {
         const img = absolute(item?.img);
         if (!item?.id || !img) continue;
         const cat = catById.get(item.cat) || null;
-        const desc = String(item.desc || '').replace(/\s+/g, ' ').trim();
+        const desc = String(item.desc || '').replace(/\r\n?/g, '\n').trim();
+        const naiPrompt = typeof item.naiPrompt === 'string' ? item.naiPrompt.trim() : '';
+        const tags = Array.isArray(item.tags) ? item.tags.map(t => String(t || '').trim()).filter(Boolean) : [];
         outfits.push({
             id: String(item.id),
             img,
             desc,
+            naiPrompt,
+            tags,
             fav: !!item.fav,
             catId: cat?.id || '',
             catName: cat?.name || '',
             key: cat?.key || '',
             charId: cat?.charId || '',
             charName: charById.get(cat?.charId)?.name || '',
-            name: catalogOutfitName(desc, cat?.key || 'Образ'),
+            name: String(item.name || '').trim() || catalogOutfitName(desc || naiPrompt, cat?.key || 'Образ'),
         });
     }
     const usedChars = new Set(outfits.map(o => o.charId));
@@ -133,12 +137,25 @@ export function parseCatalogData(data, siteUrl) {
     };
 }
 
-export function filterCatalog(outfits, { charId = '', key = '', favOnly = false } = {}) {
+export function outfitText(outfit, mode = 'nai') {
+    const desc = String(outfit?.desc || '').trim();
+    const nai = String(outfit?.naiPrompt || '').trim();
+    const preferred = mode === 'desc' ? desc : nai;
+    const alternate = mode === 'desc' ? nai : desc;
+    return { text: preferred || alternate, fallback: !preferred && !!alternate };
+}
+
+export function filterCatalog(outfits, { charId = '', key = '', favOnly = false, query = '', promptStatus = '', added = null, hideAdded = false } = {}) {
+    const terms = String(query || '').toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
     return outfits.filter(o => {
         if (charId && o.charId !== charId) return false;
         if (key && o.key !== key) return false;
         if (favOnly && !o.fav) return false;
-        return true;
+        if (promptStatus === 'ready' && !o.naiPrompt) return false;
+        if (promptStatus === 'missing' && o.naiPrompt) return false;
+        if (hideAdded && added?.has(o.id)) return false;
+        const haystack = [o.name, o.desc, o.naiPrompt, o.catName, o.charName, ...(o.tags || [])].join(' ').toLocaleLowerCase();
+        return terms.every(term => haystack.includes(term));
     });
 }
 
