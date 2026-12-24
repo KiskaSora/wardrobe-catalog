@@ -1,3 +1,4 @@
+import { privateRepo } from './privateCatalog.js';
 /**
  * Каталог образов с внешнего сайта-гардероба (формат wardrobe.json):
  * wardrobe.json → { chars, cats, items }. Чистая логика без DOM и SillyTavern.
@@ -33,6 +34,8 @@ const SW_CATALOG_ICONS = [
 export function catalogUrls(rawUrl) {
     let url = String(rawUrl || '').trim();
     if (!url) return { site: '', data: '' };
+    const repo = privateRepo(url);
+    if (repo) { const site = 'https://api.github.com/repos/' + repo + '/contents/'; return { site, data: site + 'wardrobe.json' }; }
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
     if (/\.json(\?.*)?$/i.test(url)) {
         return { site: url.replace(/[^/]*\.json(\?.*)?$/i, ''), data: url };

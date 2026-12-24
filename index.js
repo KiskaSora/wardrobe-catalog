@@ -1,3 +1,4 @@
+import { privateRepo, setPrivateKey, hasPrivateKey, catalogImageAttr, hydratePrivateImages } from './src/privateCatalog.js';
 /**
  * Каталог образов — отдельная расширка.
  * Вынесено из Novarakk (wardrobeCatalog + wardrobeCatalogUi), без генератора картинок.
@@ -120,7 +121,7 @@ function showDetail(outfit, c, onChange = () => {}) {
             <div class="wcat-detail-head"><div><b>${esc(outfit.name)}</b><small>${esc([outfit.charName, outfit.catName].filter(Boolean).join(' · '))}</small></div>
             <button type="button" class="menu_button" data-a="close" aria-label="Закрыть"><i class="fa-solid fa-xmark"></i></button></div>
             <div class="wcat-detail-main">
-                <img src="${esc(outfit.img)}" alt="">
+                <img ${catalogImageAttr(outfit.img)} alt="">
                 <div class="wcat-detail-panel">
                     <div class="wcat-detail-tabs"><button type="button" class="menu_button" data-mode="desc">Описание</button><button type="button" class="menu_button" data-mode="nai">NovelAI</button></div>
                     <div class="wcat-detail-text" data-text></div>
@@ -185,6 +186,7 @@ function showDetail(outfit, c, onChange = () => {}) {
         } catch (e) { toastr.error('Не удалось обновить: ' + String(e.message || e), 'Каталог образов'); }
     });
     document.body.appendChild(ov);
+    hydratePrivateImages(ov);
     refresh();
 }
 
@@ -258,7 +260,10 @@ function renderSettings(root) {
         <label class="wcat-target-row">Текст при быстром добавлении:
             <select class="text_pole wcat-prompt-set"><option value="nai">NovelAI Prompt (если есть)</option><option value="desc">Художественное описание</option></select>
         </label>
-        <small>Адрес сайта или прямая ссылка на wardrobe.json. Если выбранного текста нет, берётся доступный формат.</small>
+        <small>Адрес сайта, wardrobe.json или github://владелец/репозиторий.</small>
+        <div class="flex-container"><button type="button" class="menu_button wcat-private-add"><i class="fa-solid fa-lock"></i> Подключить закрытый каталог</button></div>
+        <div class="wcat-private-keys"></div>
+        <small>Ключи только на чтение. Они не записываются в настройки и действуют до перезагрузки Таверны.</small>
         <hr>
         <b><i class="fa-solid fa-face-smile"></i> Внешности персонажей</b>
         <label class="wcat-target-row">Ссылка на сайт с внешностями:
@@ -281,6 +286,24 @@ function renderSettings(root) {
             save(); renderSettings(root);
         });
     });
+    const privateBox=root.querySelector('.wcat-private-keys');
+    function renderKeys(){
+        const repos=[...new Set([...s.catalogs.map(c=>privateRepo(c.url)),privateRepo(s.looksUrl)].filter(Boolean))];
+        privateBox.replaceChildren();
+        for(const repo of repos){
+            const label=document.createElement('label');label.className='wcat-target-row';
+            const name=document.createElement('span');name.textContent=repo;
+            const field=document.createElement('input');field.className='text_pole';field.type='password';field.autocomplete='off';field.placeholder=hasPrivateKey(repo)?'Ключ установлен (ввести новый)':'Ключ доступа GitHub';
+            const set=document.createElement('button');set.type='button';set.className='menu_button';set.textContent='Применить';
+            const clear=document.createElement('button');clear.type='button';clear.className='menu_button';clear.textContent='Забыть';
+            set.onclick=()=>{if(!field.value.trim())return;setPrivateKey(repo,field.value);field.value='';renderKeys();toastr.success('Ключ установлен для текущего сеанса','Каталог образов');};
+            clear.onclick=()=>{setPrivateKey(repo,'');document.getElementById('wcat-c-overlay')?.querySelector('.wcat-c-close')?.click();document.getElementById('wcat-l-overlay')?.querySelector('.wcat-l-close')?.click();document.getElementById('wcat-detail-overlay')?.querySelector('[data-a="close"]')?.click();renderKeys();};
+            label.append(name,field,set,clear);privateBox.append(label);
+        }
+    }
+    renderKeys();
+    root.querySelectorAll('.wcat-url').forEach(el=>el.addEventListener('change',renderKeys));
+    root.querySelector('.wcat-private-add').addEventListener('click',()=>{const repo=prompt('Введи владелец/репозиторий', '');if(!repo)return;const url='github://'+repo.trim();if(!privateRepo(url))return toastr.error('Неверный адрес репозитория','Каталог образов');s.catalogs.push({name:'Личный гардероб',url});s.index=s.catalogs.length-1;save();renderSettings(root);});
     const tsel = root.querySelector('.wcat-target-set');
     tsel.value = s.target;
     tsel.addEventListener('change', e => { s.target = e.target.value; save(); });
@@ -290,6 +313,7 @@ function renderSettings(root) {
     const lu = root.querySelector('.wcat-looks-url');
     lu.value = s.looksUrl;
     lu.addEventListener('input', e => { s.looksUrl = e.target.value.trim(); save(); });
+    lu.addEventListener('change', renderKeys);
     const en = root.querySelector('.wcat-eb-name');
     en.value = s.ebBlockName;
     en.addEventListener('input', e => { s.ebBlockName = e.target.value.trim(); s.ebBlockRef = ''; save(); });

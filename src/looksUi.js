@@ -1,3 +1,4 @@
+import { catalogSourceLink } from './privateCatalog.js';
 import { catalogUrls, parseLooks } from './catalog.js';
 import { loadCatalogJson } from './catalogUi.js';
 import { extBlocksInstalled, listTargetBlocks, pickTarget, sendLook, removeLook, toggleLook, hasLook, isLookDisabled, renderTemplate, DEFAULT_TEMPLATE } from './extblocks.js';
@@ -22,7 +23,7 @@ export function openLooks(adapters) {
         <div class="wcat-s-modal wcat-l-modal">
             <div class="wcat-s-modal-head">
                 <span class="wcat-s-modal-title"><i class="fa-solid fa-face-smile"></i> Внешности</span>
-                <a class="wcat-s-source-link" href="${esc(site)}" target="_blank" rel="noopener" title="Открыть сайт"><i class="fa-solid fa-arrow-up-right-from-square"></i> Сайт</a>
+                <a class="wcat-s-source-link" href="${esc(catalogSourceLink(site))}" target="_blank" rel="noopener" title="Открыть сайт"><i class="fa-solid fa-arrow-up-right-from-square"></i> Сайт</a>
                 <div class="wcat-s-refresh menu_button wcat-l-refresh" title="Обновить"><i class="fa-solid fa-rotate"></i></div>
                 <div class="wcat-s-refresh menu_button wcat-l-close" title="Закрыть"><i class="fa-solid fa-xmark"></i></div>
             </div>
