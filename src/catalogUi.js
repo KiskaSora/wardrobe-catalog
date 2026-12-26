@@ -1,3 +1,4 @@
+import { mountCatalogOverlay } from './viewport.js';
 import { privateRepo, catalogRequest, catalogImageAttr, hydratePrivateImages, catalogSourceLink } from './privateCatalog.js';
 import {
     catalogUrls,
@@ -106,7 +107,7 @@ export function openWardrobeCatalog(adapters) {
             </div>
             <div class="wcat-s-body wcat-c-body"><div class="wcat-s-loading">Загрузка каталога…</div></div>
         </div>`;
-    document.body.appendChild(overlay);
+    const unmountOverlay = mountCatalogOverlay(overlay);
 
     const modal = overlay.querySelector('.wcat-c-modal');
     const targetSel = overlay.querySelector('.wcat-target');
@@ -150,7 +151,7 @@ export function openWardrobeCatalog(adapters) {
         // освободить картинки: окно закрыто — Таверна ничего не держит
         overlay.querySelectorAll('img').forEach(img => { img.removeAttribute('src'); });
         catalog = { chars: [], keys: [], outfits: [] };
-        overlay.remove();
+        unmountOverlay();
     }
     closeCatalogWindow = close;
     document.addEventListener('keydown', onKey, true);
