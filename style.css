@@ -577,3 +577,49 @@
 .wcat-detail-main img{max-height:44dvh;display:block}
 .wcat-detail-panel{padding:8px 12px}
 }
+
+/* Mobile viewport isolation: scroll only the content, never the outer window. */
+#wcat-c-overlay.wcat-viewport-overlay,
+#wcat-l-overlay.wcat-viewport-overlay,
+#wcat-detail-overlay.wcat-viewport-overlay {
+    position: fixed !important;
+    inset: auto !important;
+    top: var(--wcat-vv-top, 0px) !important;
+    left: var(--wcat-vv-left, 0px) !important;
+    width: var(--wcat-vv-width, 100vw) !important;
+    height: var(--wcat-vv-height, 100dvh) !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    border: 0;
+    box-sizing: border-box;
+    padding: max(10px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)) !important;
+    display: flex;
+    align-items: center !important;
+    justify-content: center !important;
+    overflow: hidden !important;
+    overscroll-behavior: contain;
+    transform: none !important;
+    color: var(--SmartThemeBodyColor, #eee);
+}
+.wcat-viewport-overlay > .wcat-s-modal,
+.wcat-viewport-overlay > .wcat-detail {
+    box-sizing: border-box;
+    width: 100%;
+    max-height: 100% !important;
+    min-height: 0;
+    margin: 0 !important;
+    transform: none !important;
+    overflow: hidden;
+}
+.wcat-viewport-overlay > .wcat-s-modal > :not(.wcat-s-body),
+.wcat-viewport-overlay .wcat-detail-head,
+.wcat-viewport-overlay .wcat-detail-actions { flex-shrink: 0; }
+.wcat-viewport-overlay .wcat-s-body,
+.wcat-viewport-overlay .wcat-detail-main {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
