@@ -1,3 +1,4 @@
+import { mountCatalogOverlay } from './viewport.js';
 import { catalogSourceLink } from './privateCatalog.js';
 import { catalogUrls, parseLooks } from './catalog.js';
 import { loadCatalogJson } from './catalogUi.js';
@@ -43,7 +44,7 @@ export function openLooks(adapters) {
             </details>
             <div class="wcat-s-body wcat-l-body"><div class="wcat-s-loading">Загрузка внешностей…</div></div>
         </div>`;
-    document.body.appendChild(overlay);
+    const unmountOverlay = mountCatalogOverlay(overlay);
 
     const modal = overlay.querySelector('.wcat-l-modal');
     const bodyEl = overlay.querySelector('.wcat-l-body');
@@ -62,7 +63,7 @@ export function openLooks(adapters) {
     const tpl = () => tplEl.value;
 
     const onKey = (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
-    function close() { document.removeEventListener('keydown', onKey, true); overlay.remove(); loadEpoch++; if (closeLooksWindow === close) closeLooksWindow = null; }
+    function close() { document.removeEventListener('keydown', onKey, true); unmountOverlay(); loadEpoch++; if (closeLooksWindow === close) closeLooksWindow = null; }
     closeLooksWindow = close;
     document.addEventListener('keydown', onKey, true);
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
