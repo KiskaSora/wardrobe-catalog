@@ -1,3 +1,4 @@
+import { mountCatalogOverlay } from './src/viewport.js';
 import { privateRepo, setPrivateKey, hasPrivateKey, catalogImageAttr, hydratePrivateImages } from './src/privateCatalog.js';
 /**
  * Каталог образов — отдельная расширка.
@@ -136,7 +137,7 @@ function showDetail(outfit, c, onChange = () => {}) {
             </div>
         </div>`;
     const q = sel => ov.querySelector(sel);
-    const close = () => { document.removeEventListener('keydown', onKey, true); ov.remove(); if (closeDetail === close) closeDetail = null; };
+    const close = () => { document.removeEventListener('keydown', onKey, true); unmountOverlay(); if (closeDetail === close) closeDetail = null; };
     const onKey = e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
     closeDetail = close;
     document.addEventListener('keydown', onKey, true);
@@ -185,7 +186,7 @@ function showDetail(outfit, c, onChange = () => {}) {
             }
         } catch (e) { toastr.error('Не удалось обновить: ' + String(e.message || e), 'Каталог образов'); }
     });
-    document.body.appendChild(ov);
+    const unmountOverlay = mountCatalogOverlay(ov);
     hydratePrivateImages(ov);
     refresh();
 }
