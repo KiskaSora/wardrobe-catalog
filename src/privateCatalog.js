@@ -1,5 +1,13 @@
-// Private GitHub catalogs: credentials are kept in memory, never in extension settings or URLs.
+// Private GitHub catalogs: one key per repository, stored locally in this browser.
+// Never include credentials in extension settings, exported catalogs, or URLs.
 const keys = new Map();
+const storageKey = repo => 'wardrobe_catalog.privateKey.v1:' + String(repo).trim().toLowerCase();
+function getPrivateKey(repo) {
+    if (!repo) return '';
+    const id = storageKey(repo);
+    if (keys.has(id)) return keys.get(id);
+    try { return localStorage.getItem(id) || ''; } catch { return ''; }
+}
 export function privateRepo(value) {
     try {
         const u = new URL(String(value || '').trim());
@@ -10,15 +18,24 @@ export function privateRepo(value) {
     } catch { return ''; }
 }
 export function setPrivateKey(repo, value) {
-    if (!repo) return;
+    if (!repo) return false;
+    const id = storageKey(repo);
     const key = String(value || '').trim();
-    if (key) keys.set(repo, key); else keys.delete(repo);
+    try {
+        if (key) localStorage.setItem(id, key); else localStorage.removeItem(id);
+        keys.delete(id);
+        return true;
+    } catch {
+        // Keep working in the current session, but tell the user persistence failed.
+        keys.set(id, key);
+        return false;
+    }
 }
-export function hasPrivateKey(repo) { return keys.has(repo); }
+export function hasPrivateKey(repo) { return Boolean(getPrivateKey(repo)); }
 export async function catalogRequest(url, options = {}) {
     const repo = privateRepo(url);
     if (!repo) return fetch(url, options);
-    const token = keys.get(repo);
+    const token = getPrivateKey(repo);
     if (!token) throw new Error('Введи ключ доступа к закрытому каталогу в настройках расширения.');
     return fetch(url, { ...options, headers: { ...options.headers, Authorization: 'Bearer ' + token, Accept: 'application/vnd.github.raw+json' }, cache: 'no-store', referrerPolicy: 'no-referrer' });
 }
