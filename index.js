@@ -263,7 +263,7 @@ function renderSettings(root) {
         <small>Адрес сайта, wardrobe.json или github://владелец/репозиторий.</small>
         <div class="flex-container"><button type="button" class="menu_button wcat-private-add"><i class="fa-solid fa-lock"></i> Подключить закрытый каталог</button></div>
         <div class="wcat-private-keys"></div>
-        <small>Ключи только на чтение. Они не записываются в настройки и действуют до перезагрузки Таверны.</small>
+        <small>Используй ключи только на чтение. Для каждого закрытого каталога ключ сохраняется отдельно в этом браузере, в том числе после перезагрузки. В экспорт настроек ключи не попадают.</small>
         <hr>
         <b><i class="fa-solid fa-face-smile"></i> Внешности персонажей</b>
         <label class="wcat-target-row">Ссылка на сайт с внешностями:
@@ -293,11 +293,11 @@ function renderSettings(root) {
         for(const repo of repos){
             const label=document.createElement('label');label.className='wcat-target-row';
             const name=document.createElement('span');name.textContent=repo;
-            const field=document.createElement('input');field.className='text_pole';field.type='password';field.autocomplete='off';field.placeholder=hasPrivateKey(repo)?'Ключ установлен (ввести новый)':'Ключ доступа GitHub';
+            const field=document.createElement('input');field.className='text_pole';field.type='password';field.autocomplete='off';field.placeholder=hasPrivateKey(repo)?'Ключ сохранён (ввести новый)':'Ключ доступа GitHub';
             const set=document.createElement('button');set.type='button';set.className='menu_button';set.textContent='Применить';
             const clear=document.createElement('button');clear.type='button';clear.className='menu_button';clear.textContent='Забыть';
-            set.onclick=()=>{if(!field.value.trim())return;setPrivateKey(repo,field.value);field.value='';renderKeys();toastr.success('Ключ установлен для текущего сеанса','Каталог образов');};
-            clear.onclick=()=>{setPrivateKey(repo,'');document.getElementById('wcat-c-overlay')?.querySelector('.wcat-c-close')?.click();document.getElementById('wcat-l-overlay')?.querySelector('.wcat-l-close')?.click();document.getElementById('wcat-detail-overlay')?.querySelector('[data-a="close"]')?.click();renderKeys();};
+            set.onclick=()=>{if(!field.value.trim())return;const saved=setPrivateKey(repo,field.value);field.value='';renderKeys();if(saved)toastr.success('Ключ сохранён в этом браузере','Каталог образов');else toastr.warning('Браузер запретил сохранение. Ключ действует только до перезагрузки.','Каталог образов');};
+            clear.onclick=()=>{const removed=setPrivateKey(repo,'');if(!removed)toastr.warning('Не удалось удалить ключ из хранилища браузера. Очисти данные сайта, чтобы удалить его полностью.','Каталог образов');document.getElementById('wcat-c-overlay')?.querySelector('.wcat-c-close')?.click();document.getElementById('wcat-l-overlay')?.querySelector('.wcat-l-close')?.click();document.getElementById('wcat-detail-overlay')?.querySelector('[data-a="close"]')?.click();renderKeys();};
             label.append(name,field,set,clear);privateBox.append(label);
         }
     }
